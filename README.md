@@ -28,6 +28,8 @@
 
 ### 1.6.1
 
+- `input-select-dialog` 的 `:modal-obj` 在 `init.js` 定義時，`tableColumn` 每個項目只允許 `prop`、`label`，不得加入 `width`、`minWidth` 或其他鍵；一般 `el-table` 的 `tableOptions` 維持原規則。
+- 新增禁止過度防禦性程式碼規範：不新增 Vue 私有狀態判斷、存活旗標、非同步回應引用比對或每次 `await` 後的 `visible` 檢查；實際風險須先說明並取得同意，既有防護未經明確要求不得移除。同步修正開窗範例，沿用禁止新增防 API 重複執行 flag 的規則。
 - 將 1.6.0 期間累積的規則調整整合為 1.6.1 安裝包，包含元件內保存／確認 API、依 `type` 分流及 `visible === false` 時統一清空。
 - 收錄字典於 `data()` 使用 `dynamicFunction.getDictList(...)`、字典不適用 API Loading 規範，以及 `searchForm`／`initSearchForm`、表單與表格命名、必要 import 和元件模板規則。保留 1.6.0 與先前版本的更新紀錄及安裝包。
 

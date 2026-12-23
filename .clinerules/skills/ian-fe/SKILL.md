@@ -24,7 +24,7 @@ Both paths must follow the write scope and all template, component and API rules
 
 **Core rule for both paths: default to no new boolean flag.** Use the existing source of truth: if `type` already selects `new`, `edit`, `copy` or `view`, write display, visibility and disabled conditions directly, such as `type === 'edit'` or `type === 'view'`, rather than maintaining `isView`, `isEdit`, etc. Do not create a `computed` property for a condition controlled by `type`, even when it appears in more than one template location. Never use watchers to synchronize a redundant flag.
 
-Keep a mutable flag only for independent UI state (e.g. dialog visibility) or when required by a permission/component template. Keep independent states separate and avoid aliases. Loading state may display progress. Never create or reuse a flag to prevent repeated API calls, whether by returning early from a handler or disabling a button or scanner input while a request is pending.
+Keep a mutable flag only for independent UI state (e.g. dialog visibility) or when required by a permission/component template. Keep independent states separate and avoid aliases. Loading state may display progress. Never introduce or repurpose a flag to prevent repeated API calls, whether by returning early from a handler or disabling a button or scanner input while a request is pending. When editing existing code, do not remove existing safeguards merely to conform to this rule; preserve them unless the user explicitly requests removal, as described in "No excessive defensive code" below.
 
 ## Write scope: applies to every step and every agent
 
@@ -81,7 +81,7 @@ Place any additional imports after this required block, grouped as named imports
 - Every `el-form` must use `label-width="150px"`. Add other attributes as needed from this list: `ref`, `:model`, `:rules`, `:disabled`, `label-position="top"`, `hide-required-asterisk`, `@submit.native.prevent`. An additional attribute requires a specific form requirement. Match each `el-form-item` prop to its bound field. Search rows often use gutter 15 and span 8, not fixed requirements.
 - For every labeled `el-form-item`, render its label with `<template slot="label">` containing the existing `tooltip` component. Bind its `:content` to `$t('xxx')`, replacing `xxx` with the confirmed translation key for that label. Bind `:require` to `rules.path && rules.path.some(rule => rule.required)`, replacing `path` with that item's `prop`. Ensure the component has the corresponding `rules` object. Never manufacture translation keys.
 - For a list picker, use the lookup input template below and the project's `input-select-dialog` if available. Supply `modal-obj`, `modal-fetch-fun`, `modal-show.sync`; handle `inputDialogSelected` to fill the intended field. Verify any custom directive or globally registered component exists. Workstation-specific examples include `text-msg`, `traffic-signal`, `qr-code`, `Scanner`; only use them for matching interactions.
-- Put normal column definitions (`prop`, `label`, `width`, `minWidth`) in `init.js`; render using `v-for="col in tableOptions"` and `:key="col.prop"`. Use slots for headers, clickable quantities or row actions. Typical tables use borders, centered cells and overflow tooltips. Paginated lists start with `current: 1`, `size: 20`, `total: 0`; reset to page one on search/page-size change, keep filters on page change.
+- For a regular `el-table`, put column definitions (`prop`, `label`, `width`, `minWidth`) in `init.js` as `tableOptions`; render using `v-for="col in tableOptions"` and `:key="col.prop"`. The `tableColumn` entries for `input-select-dialog` use only `prop` and `label`, as specified below. Use slots for headers, clickable quantities or row actions. Typical tables use borders, centered cells and overflow tooltips. Paginated lists start with `current: 1`, `size: 20`, `total: 0`; reset to page one on search/page-size change, keep filters on page change.
 - Use small primary add buttons and mini circular row-action buttons when applicable. For edit dialogs use the existing draggable dialog directive, footer buttons and protection against accidental backdrop/Escape dismissal.
 - Bind every `el-dialog` title through `:title`, e.g. `:title="title"`. This is a required dialog template attribute. Do not write the dialog heading with a `span` or a custom `title` slot.
 - Every `el-dialog` must include `append-to-body` and `center` as required dialog template attributes. Set both on the actual `el-dialog` inside the dialog component.
@@ -111,6 +111,8 @@ Every `el-input` must bind its value through `v-model` and include the `clearabl
 ```
 
 Declare one `input-select-dialog` instance per lookup. Each has three entries in the owning component's `data()`: `xxxObj` (a named export from the page's `init.js`), `xxxVisible: false`, and `xxxFetchFun` (alias the actual API export at import time, e.g. `fetchList as ncCodeFetchFun`). For NC Code the three entries are `ncCodeObj, ncCodeVisible: false, ncCodeFetchFun`.
+
+In `init.js`, every entry in `xxxObj.tableColumn` passed through `input-select-dialog`'s `:modal-obj` must contain exactly the two keys `prop` and `label`, for example `tableColumn: [{ prop: 'ncCode', label: 'NC Code' }]`. Do not add `width`, `minWidth` or any other keys to these column entries. This restriction applies to the entries, not to other settings on `xxxObj`; preserve those settings according to the component contract. Regular `el-table` column definitions in `tableOptions` follow their separate rule above.
 
 For multiple lookups, share `showDialog(key)` and `inputDialogSelected(key, row)`. Use `switch (key)` in both methods. Each opening case sets only its lookup's visibility to `true`. Each selection case fills that lookup's fields. Leave closing to the component: it emits `null` through `.sync`, so the next assignment of `true` triggers its watcher again. Never assign `false` to close or reset the picker in the parent.
 
@@ -253,7 +255,7 @@ Put add above the table and row actions in its action column. Bind `v-if` direct
 
 **Opening a business dialog with API data.** For a detail, edit, view or copy dialog that needs a by-ID lookup, the parent owns the request. Use the confirmed identifier from the selected row. On success, assign the inner response data to the state bound to `:model`, then set the state bound to `:visible.sync` to `true`. The child watches `visible` and initializes its local display from `this.model` when it opens. This is also the flow for an API-backed report drill-down. Keep the existing function-prop contract for shared lookup pickers.
 
-For example, an edit dialog can bind the parent's `detailModel` and `detailVisible`. Initialize them to `copyJSON(initForm)` and `false`. Here `detailQuery` starts as `null` and identifies which row click should open the dialog if multiple requests overlap.
+For example, an edit dialog can bind the parent's `detailModel` and `detailVisible`. Initialize them to `copyJSON(initForm)` and `false`.
 
 ```vue
 <Main
@@ -267,16 +269,21 @@ For example, an edit dialog can bind the parent's `detailModel` and `detailVisib
 // 父層依選取列取得明細
 async showDialog(row) {
   const payload = { handle: row.handle }
-  this.detailQuery = payload
-  const res = await getById(payload)
-  const result = res?.data?.data
-  if (this.detailQuery !== payload || result == null) return
-  this.detailModel = result
-  this.detailVisible = true
+  try {
+    showLoading()
+    const res = await getById(payload)
+    const result = res?.data?.data
+    this.detailModel = result
+    this.type = 'edit'
+    this.detailVisible = true
+  } catch (error) {
+  } finally {
+    hideLoading()
+  }
 }
 ```
 
-Set `type` before opening and let the child classify the load in its `visible` watcher. For `new`, assign `copyJSON(initForm)` to `detailModel`, clear any pending detail selection, then set `detailVisible = true`. For `edit`, `view` or `copy`, fetch the detail in the parent when required, assign `result` to `detailModel`, set the requested `type`, then open. An unsuccessful lookup leaves the dialog closed. Each click can send its request.
+Set `type` before opening and let the child classify the load in its `visible` watcher. For `new`, assign `copyJSON(initForm)` to `detailModel`, set the requested `type`, then set `detailVisible = true`. For `edit`, `view` or `copy`, fetch the detail in the parent when required, assign `result` to `detailModel`, set the requested `type`, then open. An unsuccessful lookup leaves the dialog closed. Each click can send its request.
 
 Import the matching defaults from `init.js` into the child. In the fragment below, `form` is the `el-form` ref. For a firmware form, use `initFirmwareForm` and its actual ref such as `firmwareForm`.
 
@@ -423,6 +430,17 @@ async getList() {
 - Every `try` must include a `catch`, even when it also has a `finally`. For API errors already handled by the shared Axios layer, leave `catch (error) {}` empty. Add code there only for necessary page-specific recovery or guidance beyond the Axios message.
 - For direct endpoint requests, when showing loading, release it in `finally` with `hideLoading()` or by clearing `tableLoading`. Dictionary initialization follows the dictionary loading exception above and requires no caller-side loading wrapper. Put success notifications, refresh and automatic close only in the success path after `await`, never in `finally` or after a swallowed error. Closing then triggers cleanup exclusively in the `visible` watcher's false branch. Preserve editable input and keep the component open on failure.
 
+### No excessive defensive code
+
+- Do not use the Vue private properties `this._isDestroyed` or `this._isBeingDestroyed` for any state check.
+- Do not create methods or variables such as `isCurrentForm()`, `isAlive` or `isUnmounted` for equivalent protective purposes.
+- Do not add `beforeDestroy`, `destroyed` or form-object reference comparisons to guard against asynchronous request responses.
+- Do not repeatedly check `this.visible` after every `await`.
+- At method entry, keep only necessary business preconditions, duplicate-submission checks and `$refs` checks. This does not authorize introducing or repurposing flags to prevent repeated API calls; the flag rule still applies.
+- Do not implement the prohibited safeguards through alternative syntax or mechanisms, including request-object reference comparisons that discard asynchronous responses.
+- If an asynchronous operation presents an actual risk, explain its cause and scenario to the user first. Add extra safeguards only after the user explicitly agrees.
+- When modifying existing code, do not remove existing safeguards unless the user explicitly requests it. Preserve existing listener, timer and polling cleanup too.
+
 ## API modules
 
 - **Mandatory API file template:** allow only `import request from '@/router/axios'`, an optional named import of the required service prefix from `@/api/prefix`, comments, and one named `export function` per endpoint. No other imports, re-exports, constants, helpers or executable module-level code. Each function body must consist of exactly one `return request({ ... })` with an inline object literal: `url`, confirmed `method`, and `params` or `data` as required by the contract. No guards, validation, transforms, retries, caching, mocks, `async/await`, promise handlers or UI logic. Build payloads and handle responses in the caller. Use the actual API filename and prefix, not ones inferred from the view name.
@@ -452,8 +470,10 @@ If method or parameter placement is unknown, omit the unknown fields and leave t
 - Compare actual changes (including staged, unstaged, untracked, deleted and renamed paths) against the baseline and write allowlist. Review diffs for files that were already dirty. Never reset, clean or revert someone else's changes. Report unexpected changes; do not mark a scope violation as passed or widen the list to make a repair pass.
 - Compare visible controls, labels, ordering and actions to the design; check grid layout, component reuse, naming, comments, styles and file boundaries. No unrequested business actions.
 - Check the `search-ui` exception first: `searchForm` for the prop/model/field bindings, `initSearchForm` for defaults and reset, and `:search-form="searchForm"` in the parent. For other components, count forms and tables independently in each `.vue` and check the required `form`/`tableData` or purpose-prefixed bindings, including their state, props, field bindings, resets and API usage. Apply the table naming rule to `search-ui` too. Check parent bindings when a child prop is renamed.
+- Check each `xxxObj.tableColumn` in `init.js` used by `input-select-dialog :modal-obj`: every entry must have only `prop` and `label`, without `width`, `minWidth` or other keys.
 - Resolve imports and verify that each newly created `.vue` starts with the three required base imports in the specified order and paths; trace `init.js` keys → model/column props → payload. Match child props and emitted events to parent listeners. For an API-backed dialog, verify that success sets `model` before opening, a failed request leaves it closed, and the child's `visible` watcher renders the returned detail without a second request.
-- At each direct endpoint call, verify the object `payload`, the awaited call with that argument, and `const result = res?.data?.data`. Check handlers and template bindings for flags that block repeated calls.
+- At each direct endpoint call, verify the object `payload`, the awaited call with that argument, and `const result = res?.data?.data`. Compare handlers and template bindings against the baseline for newly introduced or repurposed flags that block repeated calls; do not remove existing safeguards without an explicit user request.
+- Verify that changes do not introduce the prohibited asynchronous safeguards or equivalent mechanisms described in "No excessive defensive code". For an actual asynchronous risk, explain its cause and scenario and obtain explicit user agreement before adding protection; do not silently remove existing safeguards to pass verification.
 - Verify dictionary options use `dynamicFunction.getDictList(...)` directly in `data()`, with each keyword matching the FDS and the helper import matching the target project. Check that API Loading rules have not introduced a dictionary loading wrapper, `async created()` or `getDictListReturnPromise()`.
 - Verify that save/confirm requests run in the component owning the action. Completion events and automatic close must follow successful API completion; rejected requests must not trigger them. Verify that all close-time cleanup is in `watch.visible.handler(value)` under `value === false`, without duplicates in close/cancel/save handlers, dialog events or the parent. Keep the parent's pre-open detail query and search/list responsibilities intact.
 - Exercise applicable paths: search resets page; view cannot write; copy cannot overwrite the source; cancel sends nothing; save failure preserves input and releases loading; reopen does not retain stale data; scans validate the required inputs; leaving the page stops listeners/polling.

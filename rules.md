@@ -55,18 +55,19 @@ import {copyJSON} from '@/util/util'
 - 所有 `el-input` 的值一律透過 `v-model` 綁定，並加上 `clearable`，包含搜尋欄、彈窗表單、清單開窗及掃碼輸入；兩者在元件模板中皆為必要屬性。
 - 有清單選擇視窗的輸入，在 `el-input` 內直接放 `<i slot="suffix" class="el-input__icon el-icon-copy-document" @click.stop="showDialog('ncCode')" />`，依欄位帶入開窗 key。禁止用 `el-button` 觸發清單開窗。一般文字輸入不加開窗圖示。
 - 每個清單開窗各自宣告一個 `input-select-dialog`，依開窗名稱準備三件組。在 `init.js` 匯出 `xxxObj`，匯入 API 查詢函式時以 `as xxxFetchFun` 取別名，在 `data()` 回傳三者，例如 `{ ncCodeObj, ncCodeVisible: false, ncCodeFetchFun }`。該實例依序綁定 `:modal-obj="ncCodeObj"`、`:modal-show.sync="ncCodeVisible"`、`:modal-fetch-fun="ncCodeFetchFun"`。
+- `init.js` 中供 `input-select-dialog` 的 `:modal-obj` 使用的 `xxxObj.tableColumn`，每個欄位物件只允許 `prop`、`label` 兩個鍵，例如 `tableColumn: [{ prop: 'ncCode', label: 'NC Code' }]`。不得加入 `width`、`minWidth` 或其他鍵。限制僅適用於 `tableColumn` 的項目，`xxxObj` 本身的其他設定依元件契約保留。
 - 開窗時父層只將對應的 `xxxVisible` 設為 `true`。元件自行關閉後，`.sync` 會將父層的值更新為 `null`，下次設為 `true` 即可再次觸發 watch。父層不要在選取或關閉時手動設為 `false`。
 - 多個開窗共用 `showDialog(key)` 與 `inputDialogSelected(key, row)`。兩個方法都用 `switch (key)` 分流，前者開啟指定視窗，後者回填該欄位。各實例以自己的 key 綁定事件，例如 `@inputDialogSelected="row => inputDialogSelected('ncCode', row)"`。
 - `modalObj.condition` 使用後端實際的查詢參數名。父層把 API 函式傳給開窗元件，由元件呼叫。回應內層資料在分頁時包含 `records`，設定 `page: false` 時則為清單本身。
 - 需要整理查詢回應時，新模板一律用 kebab-case 的 `:before-loading-fun`。即使舊模板有 `:beforeLoadingFun`，新程式碼仍使用前者。`input-select-dialog` 在 `.then(...)` 內呼叫這個 hook，既不 `await` 也不採用回傳值，因此函式須同步直接修改傳入的 `resp`。會 `await` hook 的 `pda-select-dialog` 適用它自己的呼叫方式。
-- 表格欄位在 `init.js` 描述 `{prop, label, width, minWidth}`；template 用 `v-for="col in tableOptions"`、`:key="col.prop"` 產生一般欄，序號、操作鈕或可點擊的數量另用欄位／slot。常見 `border`、表頭與內容置中、長值 `show-overflow-tooltip`。分頁使用 `page.current`、`page.size`、`page.total`（列表初值 `1 / 20 / 0`）；搜尋／換頁大小回第一頁，換頁則保留條件。
+- 一般 `el-table` 的 `tableOptions` 欄位在 `init.js` 描述 `{prop, label, width, minWidth}`；`input-select-dialog` 的 `tableColumn` 則依前述規則只使用 `prop`、`label`。template 用 `v-for="col in tableOptions"`、`:key="col.prop"` 產生一般欄，序號、操作鈕或可點擊的數量另用欄位／slot。常見 `border`、表頭與內容置中、長值 `show-overflow-tooltip`。分頁使用 `page.current`、`page.size`、`page.total`（列表初值 `1 / 20 / 0`）；搜尋／換頁大小回第一頁，換頁則保留條件。
 - CRUD 新增按鈕常用 `primary`、`small`；列操作用 `mini` 圓形圖示鈕。表單視窗用 `el-dialog`、`v-el-drag-dialog`、footer 按鈕，避免點遮罩或 Esc 誤關。作業站才視需求使用 `text-msg`、`traffic-signal`、`qr-code` 或 `Scanner`。生成前確認目標專案已註冊全域元件／指令，或依樣本 import 並在 `components` 註冊。
 - dialog 標題一律透過 `el-dialog` 的 `:title` 綁定，例如 `:title="title"`，作為 dialog 模板的必要屬性。不要用 `span` 或自訂 `title` 插槽撰寫標題。
 - 所有 `el-dialog` 都必須加上 `append-to-body` 和 `center`，作為 dialog 模板的必要屬性，設定在開窗元件內實際的 `el-dialog` 上。
 
 ## 3. 函式與狀態命名
 
-**主規則（微調與完整頁面皆適用）：預設不新增布林變數。** 能由既有狀態判定就直接使用，例如已有 `type` 就直接在 template 寫 `type === 'view'`、`type === 'edit'` 等條件控制顯示、隱藏或禁用，不另存 `isView` 或用 `watch` 同步，也不為這些 type 比較建立 computed。父層傳入資料時，子元件在 `watch.visible` 內用 `switch (this.type)` 分類 `new`／`copy`／`edit`／`view` 行為。只有可獨立變化的狀態（如同一模式內可開關的彈窗）或權限／元件模板要求，才保留對應旗標；不替它再取布林別名，也不硬把不同狀態合併。loading 可用於顯示進度。禁止以任何旗標防止 API 重複呼叫，包括用既有 loading 旗標提前返回或停用送出按鈕。
+**主規則（微調與完整頁面皆適用）：預設不新增布林變數。** 能由既有狀態判定就直接使用，例如已有 `type` 就直接在 template 寫 `type === 'view'`、`type === 'edit'` 等條件控制顯示、隱藏或禁用，不另存 `isView` 或用 `watch` 同步，也不為這些 type 比較建立 computed。父層傳入資料時，子元件在 `watch.visible` 內用 `switch (this.type)` 分類 `new`／`copy`／`edit`／`view` 行為。只有可獨立變化的狀態（如同一模式內可開關的彈窗）或權限／元件模板要求，才保留對應旗標；不替它再取布林別名，也不硬把不同狀態合併。loading 可用於顯示進度。禁止新增或改用任何旗標防止 API 重複呼叫，包括新增以既有 loading 旗標提前返回或停用送出按鈕的行為。修改既有程式時，不得僅為套用此規則而移除原有防護；依下節「禁止過度防禦性程式碼」保留既有機制，除非使用者明確要求移除。
 
 完整 CRUD 頁面的方法優先按「操作事件 → 查詢／明細 → 分頁與輔助方法」排列。單一按鈕的短流程可留在同一個 handler，不為分層多包一層，也不為微調重排原檔。
 
@@ -91,6 +92,17 @@ import {copyJSON} from '@/util/util'
 每個 `try` 都必須有 `catch`，即使已有 `finally` 也一樣。一般 API 錯誤由共用 Axios 處理，`catch (error) {}` 留空即可。只有頁面或元件需要復原狀態或補充必要操作指引時，才在 `catch` 內加入處理。`getList()` 在 `try` 開頭呼叫 `showLoading()`，並在 `finally` 呼叫 `hideLoading()`。明細表若使用 `v-loading="tableLoading"`，也在 `finally` 解除 loading。成功通知、更新畫面與自動關窗只能放在 `await` 成功之後的成功分支，不放在 `finally` 或吞掉錯誤後仍會執行的位置；關窗清空統一由 `visible` watcher 的 false 分支處理。失敗時維持開窗並保留表單輸入。
 
 上述 API Loading 規範適用直接呼叫 endpoint 的流程；字典初始化優先遵守「字典 Loading 例外」，不因本節要求而補上 loading 或非同步載入包裝。
+
+### 禁止過度防禦性程式碼
+
+- 禁止使用 Vue 私有屬性 `this._isDestroyed`、`this._isBeingDestroyed` 進行任何狀態判斷。
+- 禁止自行建立 `isCurrentForm()`、`isAlive`、`isUnmounted` 等具有相同防護用途的方法或變數。
+- 禁止為了防止非同步請求回應而額外建立 `beforeDestroy`、`destroyed` 或表單物件引用比對。
+- 禁止在每次 `await` 後重複加入 `this.visible` 判斷。
+- 方法入口僅保留必要的業務條件、防重複提交及 `$refs` 檢查。此規範不授權新增或改用 flag 防止 API 重複執行，仍遵守前節旗標規則。
+- 不得以其他寫法變相實作上述禁止的防護機制，包含以請求物件引用比對忽略非同步回應。
+- 若確實發現非同步操作存在風險，先告知使用者原因及情境，經使用者明確同意後才可加入額外防護。
+- 修改既有程式時，不得擅自移除原有防護機制，除非使用者明確要求。既有監聽、計時或輪詢的資源清理也應保留。
 
 ## 5. Style 與註解
 
@@ -146,3 +158,5 @@ const result = res?.data?.data
 2. 分清「圖上已知」與「待確認」：顯示名稱不等於 payload key；必填、權限鍵、endpoint、回傳結構、語系鍵與狀態轉移以現有契約或需求為準。查不到便列出要確認的具體問題，不自創後端行為或用假成功代替串接。
 3. 核對父子 props／events、`init.js` 欄位與各 API 呼叫的 `payload`、`res`、`result`。確認保存／確認 API 由操作所屬元件呼叫，成功後才發送完成事件或自動關窗，失敗不得觸發這些行為；關窗清空僅在 `watch.visible.handler(value)` 的 `value === false` 分支，其他方法／事件及父層無重複清空。父層仍負責開窗前查明細及列表查詢。逐項試走適用流程：搜尋回第一頁、檢視不能寫、複製不帶原識別碼、取消不送出、失敗解除 loading、關窗再開沒有舊資料。作業站另確認掃碼業務檢核與離頁清理。
 4. 對照待確認的 API 清單，確認每個缺 URL 的操作已有函式骨架、空白 URL 與 `IAN TO DO` 註解；交付時列為待串接，不列為已通過連線測試。
+5. 比對修改前後，確認未新增禁止的非同步防護或防 API 重複執行旗標；不得為通過檢查而擅自移除既有防護。確有非同步風險時，先說明原因及情境，取得使用者明確同意後才加入額外防護。
+6. 核對 `init.js` 中每個供 `input-select-dialog :modal-obj` 使用的 `xxxObj.tableColumn`，項目均只有 `prop`、`label`，不含 `width`、`minWidth` 或其他鍵。
