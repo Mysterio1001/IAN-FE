@@ -52,7 +52,7 @@ import {copyJSON} from '@/util/util'
 - 各 `.vue` 的 `el-form` 與 `el-table` 數量分開計算，不計入子元件檔案內的元素。**`search-ui` 例外：搜尋表單統一使用 `searchForm`，初值使用 `initSearchForm`，只有一個表單時也一樣。** 其他元件只有一個 `el-form` 時固定 `:model="form"`；兩個以上則每個都用業務前綴加 `Form` 的小駝峰名稱，例如 `searchForm`、`detailForm`。只有一個 `el-table` 時固定 `:data="tableData"`；兩個以上則每個都用業務前綴加 `TableData`，例如 `sourceTableData`、`targetTableData`。非搜尋元件的一個表單加一個表格仍用 `form` 與 `tableData`。同步對應 state／props、欄位 `v-model`、初始化／清空、watcher 與 API 讀寫；子元件 prop 改名時也同步父層綁定。此規則針對 `el-form`／`el-table`，業務 dialog 的 `model` prop 與其他 `init.js` 匯出名稱沿用各自規則。
 - 列表頁在根節點內放 `<basic-container>`，依閱讀順序放搜尋區 → 操作按鈕（如有）→ `el-table` → 靠右 `el-pagination`；業務 dialog 放在容器外、同一根節點內。作業站改放操作輸入、訊息／燈號、資料與結果區，不硬套搜尋與分頁。
 - 所有 `el-form` 都設定 `label-width="150px"`，其他表單屬性再按需求使用。每個有標籤的 `el-form-item` 都用 `<template slot="label">` 包住既有 `tooltip`；`:content` 綁定已確認的 `$t(...)` 語系鍵，`:require` 使用 `rules.<prop> && rules.<prop>.some(rule => rule.required)`，其中 `<prop>` 對應該欄位的 `prop`。確保元件可取得與 `el-form` 一致的 `rules` 物件，不臆造 MES 語系鍵。搜尋欄常見 `:gutter="15"`、`:span="8"`，依設計調整。
-- 所有 `el-input` 的值一律透過 `v-model` 綁定，並加上 `clearable`，包含搜尋欄、彈窗表單、清單開窗及掃碼輸入；兩者在元件模板中皆為必要屬性。
+- 所有 `el-input` 的值一律透過 `v-model` 綁定。可編輯的輸入框都加上 `clearable`，包含搜尋欄、彈窗表單、清單開窗及掃碼輸入。唯讀與禁用狀態依下方專用模板處理。
 - 有清單選擇視窗的輸入，在 `el-input` 內直接放 `<i slot="suffix" class="el-input__icon el-icon-copy-document" @click.stop="showDialog('ncCode')" />`，依欄位帶入開窗 key。禁止用 `el-button` 觸發清單開窗。一般文字輸入不加開窗圖示。
 - 每個清單開窗各自宣告一個 `input-select-dialog`，依開窗名稱準備三件組。在 `init.js` 匯出 `xxxObj`，匯入 API 查詢函式時以 `as xxxFetchFun` 取別名，在 `data()` 回傳三者，例如 `{ ncCodeObj, ncCodeVisible: false, ncCodeFetchFun }`。該實例依序綁定 `:modal-obj="ncCodeObj"`、`:modal-show.sync="ncCodeVisible"`、`:modal-fetch-fun="ncCodeFetchFun"`。
 - `init.js` 中供 `input-select-dialog` 的 `:modal-obj` 使用的 `xxxObj.tableColumn`，每個欄位物件只允許 `prop`、`label` 兩個鍵，例如 `tableColumn: [{ prop: 'ncCode', label: 'NC Code' }]`。不得加入 `width`、`minWidth` 或其他鍵。限制僅適用於 `tableColumn` 的項目，`xxxObj` 本身的其他設定依元件契約保留。
@@ -60,10 +60,71 @@ import {copyJSON} from '@/util/util'
 - 多個開窗共用 `showDialog(key)` 與 `inputDialogSelected(key, row)`。兩個方法都用 `switch (key)` 分流，前者開啟指定視窗，後者回填該欄位。各實例以自己的 key 綁定事件，例如 `@inputDialogSelected="row => inputDialogSelected('ncCode', row)"`。
 - `modalObj.condition` 使用後端實際的查詢參數名。父層把 API 函式傳給開窗元件，由元件呼叫。回應內層資料在分頁時包含 `records`，設定 `page: false` 時則為清單本身。
 - 需要整理查詢回應時，新模板一律用 kebab-case 的 `:before-loading-fun`。即使舊模板有 `:beforeLoadingFun`，新程式碼仍使用前者。`input-select-dialog` 在 `.then(...)` 內呼叫這個 hook，既不 `await` 也不採用回傳值，因此函式須同步直接修改傳入的 `resp`。會 `await` hook 的 `pda-select-dialog` 適用它自己的呼叫方式。
-- 一般 `el-table` 的 `tableOptions` 欄位在 `init.js` 描述 `{prop, label, width, minWidth}`；`input-select-dialog` 的 `tableColumn` 則依前述規則只使用 `prop`、`label`。template 用 `v-for="col in tableOptions"`、`:key="col.prop"` 產生一般欄，序號、操作鈕或可點擊的數量另用欄位／slot。常見 `border`、表頭與內容置中、長值 `show-overflow-tooltip`。分頁使用 `page.current`、`page.size`、`page.total`（列表初值 `1 / 20 / 0`）；搜尋／換頁大小回第一頁，換頁則保留條件。
-- CRUD 新增按鈕常用 `primary`、`small`；列操作用 `mini` 圓形圖示鈕。表單視窗用 `el-dialog`、`v-el-drag-dialog`、footer 按鈕，避免點遮罩或 Esc 誤關。作業站才視需求使用 `text-msg`、`traffic-signal`、`qr-code` 或 `Scanner`。生成前確認目標專案已註冊全域元件／指令，或依樣本 import 並在 `components` 註冊。
+- 一般 `el-table` 的 `tableOptions` 欄位在 `init.js` 描述 `{prop, label, width, minWidth}`；`input-select-dialog` 的 `tableColumn` 則依前述規則只使用 `prop`、`label`。template 用 `v-for="col in tableOptions"`、`:key="col.prop"` 產生一般欄，序號、操作鈕或可點擊的數量另用欄位／slot。常見 `border`、表頭與內容置中、長值 `show-overflow-tooltip`。
+- 主畫面 `index.vue` 的新增按鈕一律使用 `{{ $t('MES00001F') }}`，按鈕上方加 `<!-- 新增 -->`，權限鍵依目標模組確認。CRUD 新增按鈕常用 `primary`、`small`，列操作用 `mini` 圓形圖示鈕。表單視窗用 `el-dialog`、`v-el-drag-dialog`、footer 按鈕，避免點遮罩或 Esc 誤關。作業站才視需求使用 `text-msg`、`traffic-signal`、`qr-code` 或 `Scanner`。生成前確認目標專案已註冊全域元件／指令，或依樣本 import 並在 `components` 註冊。
 - dialog 標題一律透過 `el-dialog` 的 `:title` 綁定，例如 `:title="title"`，作為 dialog 模板的必要屬性。不要用 `span` 或自訂 `title` 插槽撰寫標題。
 - 所有 `el-dialog` 都必須加上 `append-to-body` 和 `center`，作為 dialog 模板的必要屬性，設定在開窗元件內實際的 `el-dialog` 上。
+
+### 唯讀與禁用輸入框
+
+`el-input` 在 `readonly` 或 `disabled` 生效時保留 `v-model`，省略內建 `clearable`。若仍允許清除，使用以下 `lookup-input` 模板，透過 `suffix` 插槽提供清除圖示。禁用時將範例的 `readonly` 換成 `disabled`。狀態動態切換時，僅在可編輯狀態啟用內建清除功能，避免同時顯示兩個清除圖示。
+
+```vue
+<el-input
+  class="lookup-input"
+  v-model="val"
+  readonly>
+  <i
+    slot="suffix"
+    class="el-input__icon el-icon-copy-document"
+    @click.stop="showDialog('val')" />
+  <i
+    slot="suffix"
+    class="el-input__icon el-icon-circle-close"
+    @click.stop="inputClear()" />
+</el-input>
+```
+
+```vue
+<style lang="scss">
+.el-icon-copy-document,
+.el-icon-circle-close {
+  cursor: pointer;
+}
+
+.lookup-input:not(:hover) .el-icon-circle-close {
+  display: none;
+}
+</style>
+```
+
+- `val` 依實際綁定欄位與開窗 key 替換。只有清單開窗才加 `el-icon-copy-document`。在 `methods` 定義 `inputClear()`，依既有清除邏輯重設對應欄位與連動的選取值。
+- 自訂圖示有獨立的點擊事件。若檢視模式或權限禁止修改，須省略或隱藏會改值的操作。
+- 此模板固定使用 `lookup-input` 和上方未加 `scoped` 的 SCSS，同一個元件只需寫一次。滑鼠移入欄位時才顯示清除圖示，游標樣式會套用至所有同名圖示。
+
+### 分頁固定模板
+
+列表需要分頁時，在表格後方完整使用以下模板，保留註解、外層 `el-row`、所有屬性及事件綁定。
+
+```vue
+<!-- 分頁 -->
+<el-row
+  type="flex"
+  justify="end"
+  style="margin-top: 12px">
+  <el-pagination
+    layout="total, sizes, prev, pager, next, jumper"
+    :total="page.total"
+    :page-sizes="[10, 20, 30, 40, 50, 100]"
+    :page-size.sync="page.size"
+    :current-page.sync="page.current"
+    @size-change="handleSizeChange"
+    @current-change="handleCurrentChange">
+  </el-pagination>
+</el-row>
+```
+
+在 `data()` 設定初值 `page: { current: 1, size: 20, total: 0 }`。搜尋與 `handleSizeChange` 都將 `page.current` 重設為 1，`handleCurrentChange` 換頁時保留搜尋條件。兩個分頁方法都在更新分頁狀態後呼叫 `this.getList()`。
 
 ## 3. 函式與狀態命名
 
@@ -108,11 +169,11 @@ import {copyJSON} from '@/util/util'
 
 - 按鈕權限採 skill 的 `created()` 模板：在 `data()` 宣告同名欄位並預設為 `false`，透過 `mapGetters(['permissions'])` 取得權限，在既有 `created()` 逐項指定，如 `this.z_nc_reason_type_add = this.permissions['z_nc_reason_type_add']`。`el-button` 直接以同名欄位作為 `v-if`；鍵名依目標模組確認。
 - 所有 i18n 使用處均加繁體中文註解，不限於不直觀的鍵。template 在元素前加 HTML 註解；JS、`init.js` 在使用處或設定列旁加 `//` 說明實際文案。動態鍵在呼叫處註明用途，在鍵值定義處逐項註明中文意義。
-- 生成或編輯程式碼時，不使用 `$te(key)`。確認目標專案的語系鍵及其含義後，使用 `$t(key)`；不檢查或臆造不存在的鍵。
+- 生成或編輯程式碼時，不使用 `$te(key)`。主畫面 `index.vue` 新增按鈕固定使用 `MES00001F`，若語系缺漏或含義不符，回報問題並保留指定鍵，不自行替換或修改語系檔。其他文案先確認目標專案的語系鍵及其含義，再使用 `$t(key)`。
 
-- template 根節點固定使用必要的 `execution` class。其他樣式預設不新增自訂 class，優先用元件屬性或適用的既有樣式，不用 inline style 規避限制。若設計需求確實無法滿足，新增的自訂 class（含 `:class` 與表格 callback 回傳值）一律用小駝峰，如 `resultViewport`，並限制於 scoped style。保留既有及框架 class 原名。交付前逐一核對新增 class 的必要性與命名。
+- template 根節點固定使用必要的 `execution` class。其他樣式預設不新增自訂 class，優先用元件屬性或適用的既有樣式，不用 inline style 規避限制。除上述 `lookup-input` 模板外，若設計需求確實無法滿足，新增的自訂 class（含 `:class` 與表格 callback 回傳值）一律用小駝峰，如 `resultViewport`，並限制於 scoped style。保留既有及框架 class 原名。交付前逐一核對新增 class 的必要性與命名。
 
-- 先用 Element 元件的 `size`、`type`、`gutter`、`span`、`align` 類排版能力。單點寬度、邊距、對齊可用 inline style（如 `style="text-align: right"`）。重複或多層樣式留在該元件的 `<style lang="scss" scoped>`；簡單連結外觀用 `<style scoped>` 即可，不需樣式就省略。不要為還原單頁改全域樣式。
+- 先用 Element 元件的 `size`、`type`、`gutter`、`span`、`align` 類排版能力。單點寬度、邊距、對齊可用 inline style（如 `style="text-align: right"`）。除 `lookup-input` 專用 SCSS 外，重複或多層樣式留在該元件的 `<style lang="scss" scoped>`；簡單連結外觀用 `<style scoped>` 即可，不需樣式就省略。不要為還原單頁改全域樣式。
 - 搜尋區 `.custInput` 用於收緊表單間距；作業站 `.wrapper`、`.scroll` 處理容器與捲動；報表的可點數量以粗體、藍色、底線辨識。動態表格狀態用 `statusCellStyle` 等 callback；不要把個別頁的固定高度、負 margin 或 `!important` 當成全站預設。
 - Template 在區塊或意義不明的欄位前加短註解，如 `<!-- 搜尋欄位 -->`、`<!-- 主表格 -->`、`<!-- Reason Type -->`。JS 用 `//`：可用 `// API`、`// TOOL` 分組，例外流程註明原因（如 `// 複製時清空handle`）。`init.js` 中語系鍵不直觀時，欄位行末補 `// 扭力` 等業務名稱。API 函式前用一行中文說明動作，必要時附英文術語；不逐行翻譯程式。
 
@@ -160,3 +221,5 @@ const result = res?.data?.data
 4. 對照待確認的 API 清單，確認每個缺 URL 的操作已有函式骨架、空白 URL 與 `IAN TO DO` 註解；交付時列為待串接，不列為已通過連線測試。
 5. 比對修改前後，確認未新增禁止的非同步防護或防 API 重複執行旗標；不得為通過檢查而擅自移除既有防護。確有非同步風險時，先說明原因及情境，取得使用者明確同意後才加入額外防護。
 6. 核對 `init.js` 中每個供 `input-select-dialog :modal-obj` 使用的 `xxxObj.tableColumn`，項目均只有 `prop`、`label`，不含 `width`、`minWidth` 或其他鍵。
+7. 有分頁的列表須核對整段分頁固定模板，並確認調整每頁筆數時回到第一頁，換頁時保留搜尋條件。
+8. 核對主畫面 `index.vue` 新增按鈕使用 `$t('MES00001F')`。確認可編輯輸入框有 `clearable`，唯讀或禁用時僅保留允許的圖示操作，依需求驗證滑鼠移入、開窗與清除行為，檢視模式不得改值。

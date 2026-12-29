@@ -5,7 +5,7 @@ description: Generate or modify Ian-style iMES Vue 2 and Element UI pages from d
 
 # Ian frontend development
 
-**Version: 1.6.1**
+**Version: 1.7.0**
 
 **Author: Ian Wu**
 
@@ -81,25 +81,84 @@ Place any additional imports after this required block, grouped as named imports
 - Every `el-form` must use `label-width="150px"`. Add other attributes as needed from this list: `ref`, `:model`, `:rules`, `:disabled`, `label-position="top"`, `hide-required-asterisk`, `@submit.native.prevent`. An additional attribute requires a specific form requirement. Match each `el-form-item` prop to its bound field. Search rows often use gutter 15 and span 8, not fixed requirements.
 - For every labeled `el-form-item`, render its label with `<template slot="label">` containing the existing `tooltip` component. Bind its `:content` to `$t('xxx')`, replacing `xxx` with the confirmed translation key for that label. Bind `:require` to `rules.path && rules.path.some(rule => rule.required)`, replacing `path` with that item's `prop`. Ensure the component has the corresponding `rules` object. Never manufacture translation keys.
 - For a list picker, use the lookup input template below and the project's `input-select-dialog` if available. Supply `modal-obj`, `modal-fetch-fun`, `modal-show.sync`; handle `inputDialogSelected` to fill the intended field. Verify any custom directive or globally registered component exists. Workstation-specific examples include `text-msg`, `traffic-signal`, `qr-code`, `Scanner`; only use them for matching interactions.
-- For a regular `el-table`, put column definitions (`prop`, `label`, `width`, `minWidth`) in `init.js` as `tableOptions`; render using `v-for="col in tableOptions"` and `:key="col.prop"`. The `tableColumn` entries for `input-select-dialog` use only `prop` and `label`, as specified below. Use slots for headers, clickable quantities or row actions. Typical tables use borders, centered cells and overflow tooltips. Paginated lists start with `current: 1`, `size: 20`, `total: 0`; reset to page one on search/page-size change, keep filters on page change.
+- For a regular `el-table`, put column definitions (`prop`, `label`, `width`, `minWidth`) in `init.js` as `tableOptions`; render using `v-for="col in tableOptions"` and `:key="col.prop"`. The `tableColumn` entries for `input-select-dialog` use only `prop` and `label`, as specified below. Use slots for headers, clickable quantities or row actions. Typical tables use borders, centered cells and overflow tooltips.
 - Use small primary add buttons and mini circular row-action buttons when applicable. For edit dialogs use the existing draggable dialog directive, footer buttons and protection against accidental backdrop/Escape dismissal.
 - Bind every `el-dialog` title through `:title`, e.g. `:title="title"`. This is a required dialog template attribute. Do not write the dialog heading with a `span` or a custom `title` slot.
 - Every `el-dialog` must include `append-to-body` and `center` as required dialog template attributes. Set both on the actual `el-dialog` inside the dialog component.
-- Prefer component props over custom CSS. A single local alignment/spacing may be inline; repeated or nested styling belongs in `<style scoped>` or `<style lang="scss" scoped>`. Use table style callbacks for dynamic status. Preserve visible link affordance for report drill-downs. Do not globalize a page-specific height, negative margin or `!important`.
+- Prefer component props over custom CSS. A single local alignment or spacing rule may be inline. Use `<style scoped>` or `<style lang="scss" scoped>` for repeated or nested styles, except for the `lookup-input` SCSS below. Use table style callbacks for dynamic status. Preserve visible link affordance for report drill-downs. Do not globalize a page-specific height, negative margin or `!important`.
+
+### Fixed pagination template
+
+When a list uses pagination, place this exact block after the table. Keep the comment, wrapper, attributes and event bindings as shown.
+
+```vue
+<!-- 分頁 -->
+<el-row
+  type="flex"
+  justify="end"
+  style="margin-top: 12px">
+  <el-pagination
+    layout="total, sizes, prev, pager, next, jumper"
+    :total="page.total"
+    :page-sizes="[10, 20, 30, 40, 50, 100]"
+    :page-size.sync="page.size"
+    :current-page.sync="page.current"
+    @size-change="handleSizeChange"
+    @current-change="handleCurrentChange">
+  </el-pagination>
+</el-row>
+```
+
+Initialize `page: { current: 1, size: 20, total: 0 }` in `data()`. Reset `page.current` to 1 on search and in `handleSizeChange`. Keep the search conditions in `handleCurrentChange`. Both handlers call `this.getList()` after updating pagination state.
 
 ## Custom classes and sanitized template patterns
 
 Use the required `execution` class on the template root. For other styling, start with no new CSS class and prefer Element UI layout props and verified existing styles. Do not invent wrappers or switch to inline CSS merely to avoid this rule. Preserve existing project and framework class names (e.g. `el-icon-search`); do not rename them to fit a local convention.
 
-Only introduce an additional local class for a specific visual or interaction requirement that those options cannot meet. Name every new custom class **lowerCamelCase** (e.g. `resultViewport`, not `result-viewport`, `ResultViewport` or `result_viewport`), including tokens supplied through `:class` or table class callbacks. Keep its rule scoped to the component.
+Only introduce an additional local class for a specific visual or interaction requirement that those options cannot meet. Except for the `lookup-input` pattern below, name every new custom class **lowerCamelCase** (e.g. `resultViewport`, not `result-viewport`, `ResultViewport` or `result_viewport`), including tokens supplied through `:class` or table class callbacks. Keep its rule scoped to the component.
 
-The following fragments illustrate boundaries, not mandatory markup or complete pages. Bind only fields, actions, labels and component interfaces confirmed for the target. Do not add sample features just because they appear here.
+The following fragments illustrate individual interactions. Preserve explicitly required markup and bindings when the interaction applies. Bind only fields, actions, labels and component interfaces confirmed for the target. Do not add sample features just because they appear here.
 
 **Component templates are allowlists.** For `el-form`, follow the attribute rule above. For other components use only the parameters shown in their applicable templates. Omit unused ones; do not add props, pass-through attributes, listeners or slots merely because a library supports them. If a requirement needs an interface outside the applicable rules, report the mismatch rather than extending it silently. In every Vue SFC script, only imports may precede `export default`; no functions, variables, constants or other declarations outside it. This does not change the named-export formats for `init.js` and API files.
 
-Every `el-input` must bind its value through `v-model` and include the `clearable` attribute, including search fields, dialog forms, lookup inputs and scanner inputs. Both are required in every input template.
+Every `el-input` must use `v-model`. Editable inputs require `clearable`, including search, dialog, lookup and scanner inputs.
 
-**Lookup input (清單開窗).** Use an `i` directly inside `el-input` with the exact slot and classes shown. Bind `@click.stop` to the field's actual dialog-opening method. Never use an `el-button` for this trigger. When replacing the trigger, preserve the input's existing `v-model`, ref and listeners, including any clear-on-input or Enter-to-scan handler.
+**Read-only and disabled inputs.** Omit built-in `clearable` when `readonly` or `disabled` applies. If clearing is allowed, use the following `lookup-input` template with a custom suffix clear icon. For a disabled input, replace `readonly` with `disabled`. For dynamic states, bind the built-in clear control only in the editable state. Never show both clear controls together.
+
+```vue
+<el-input
+  class="lookup-input"
+  v-model="val"
+  readonly>
+  <i
+    slot="suffix"
+    class="el-input__icon el-icon-copy-document"
+    @click.stop="showDialog('val')" />
+  <i
+    slot="suffix"
+    class="el-input__icon el-icon-circle-close"
+    @click.stop="inputClear()" />
+</el-input>
+```
+
+```vue
+<style lang="scss">
+.el-icon-copy-document,
+.el-icon-circle-close {
+  cursor: pointer;
+}
+
+.lookup-input:not(:hover) .el-icon-circle-close {
+  display: none;
+}
+</style>
+```
+
+- Replace `val` with the actual model and lookup key. Include the copy-document icon only for a lookup. In `methods`, make `inputClear()` reset the corresponding field and its linked selection values according to the field's existing clear behavior.
+- Custom suffix icons have their own click handlers. When a mode or permission forbids changes, omit or hide actions that would change the value, including in view mode.
+- Use the exact `lookup-input` class and the unscoped SCSS above once in the owning SFC. This exception to the class naming and scoped style rules applies only to this pattern. The clear icon appears on hover. The cursor rules affect all matching icons.
+
+**Lookup input (清單開窗).** For all lookups, use an `i` directly inside `el-input` with the exact slot and classes shown. Bind `@click.stop` to the field's actual dialog-opening method. Never use an `el-button` for this trigger. When replacing the trigger, preserve the input's existing `v-model`, ref and listeners, including any clear-on-input or Enter-to-scan handler. The example below is for an editable lookup.
 
 ```vue
 <el-input v-model="form.ncCode" clearable>
@@ -110,7 +169,7 @@ Every `el-input` must bind its value through `v-model` and include the `clearabl
 </el-input>
 ```
 
-Declare one `input-select-dialog` instance per lookup. Each has three entries in the owning component's `data()`: `xxxObj` (a named export from the page's `init.js`), `xxxVisible: false`, and `xxxFetchFun` (alias the actual API export at import time, e.g. `fetchList as ncCodeFetchFun`). For NC Code the three entries are `ncCodeObj, ncCodeVisible: false, ncCodeFetchFun`.
+**Lookup dialog wiring.** Declare one `input-select-dialog` instance per lookup. Each has three entries in the owning component's `data()`: `xxxObj` (a named export from the page's `init.js`), `xxxVisible: false`, and `xxxFetchFun` (alias the actual API export at import time, e.g. `fetchList as ncCodeFetchFun`). For NC Code the three entries are `ncCodeObj, ncCodeVisible: false, ncCodeFetchFun`.
 
 In `init.js`, every entry in `xxxObj.tableColumn` passed through `input-select-dialog`'s `:modal-obj` must contain exactly the two keys `prop` and `label`, for example `tableColumn: [{ prop: 'ncCode', label: 'NC Code' }]`. Do not add `width`, `minWidth` or any other keys to these column entries. This restriction applies to the entries, not to other settings on `xxxObj`; preserve those settings according to the component contract. Regular `el-table` column definitions in `tableOptions` follow their separate rule above.
 
@@ -229,7 +288,7 @@ export default {
 }
 ```
 
-Put add above the table and row actions in its action column. Bind `v-if` directly on each gated `el-button`. Copy shares add permission only where confirmed; do not infer a permission for view.
+Put add above the table and row actions in its action column. The main page (`index.vue`) Add button always uses `{{ $t('MES00001F') }}` with `<!-- 新增 -->` immediately above it. Use the target module's permission key. Bind `v-if` directly on each gated `el-button`. Copy shares add permission only where confirmed; do not infer a permission for view.
 
 ```vue
 <!-- 新增 -->
@@ -371,7 +430,7 @@ When several paths restore scanner focus, share a `focus()` or `focus(key)` meth
 
 - For full CRUD pages, prefer this `methods` order: UI events → query/detail methods → pagination and helpers. Keep a short single-action flow (e.g. confirm, delete, refresh) in its handler. Avoid extra forwarding methods beyond the required event handlers. Preserve existing method order during a minor adjustment.
 
-- Do not use `$te(key)` in generated or edited code. Use `$t(key)` only for a confirmed translation key whose meaning has been verified in the target project's translations.
+- Do not use `$te(key)` in generated or edited code. The main `index.vue` Add button has the fixed key `MES00001F`. Report any missing or conflicting translation without substituting another key or editing locale files. For other labels, verify the key and its meaning in the target project's translations before using `$t(key)`.
 - Every i18n use in generated or edited code needs an adjacent **Traditional Chinese** comment giving its displayed meaning. In templates (including bound props) put `<!-- 新增 -->` immediately before the translated element as above, never inside its opening tag. In scripts use e.g. `const label = this.$t('MES00001F') // 新增`; in `init.js` annotate stored keys too, e.g. `{ prop: 'description', label: 'MES00048F' }, // 說明`. For a dynamic key, describe its role at the call site (e.g. `<!-- 依欄位設定顯示表頭 -->`) and annotate the individual keys where defined. Verify meanings against target-project translations; do not guess or edit locale files.
 
 - Use camelCase. UI events: `handleSearch`, `handleSave`, `handleDel`, `handleSelectionChange`; use `handleClick(type, row)` when actions open the same dialog in different modes. Use `getCurrent(row)` for details or meaningful workstation verbs such as `loadTask`.
@@ -466,7 +525,7 @@ If method or parameter placement is unknown, omit the unknown fields and leave t
 
 ## Full-page verification checklist for step 5
 
-- Verify that every Vue SFC template has a single outer `<div class="execution">`. Inspect additional `class`, `:class`, class callbacks and CSS selectors. For each new custom class, identify the requirement and why existing layout props/styles do not suffice; remove it if unnecessary. Check lowerCamelCase for each new custom token, not framework or pre-existing names.
+- Verify that every Vue SFC template has a single outer `<div class="execution">`. Inspect additional `class`, `:class`, class callbacks and CSS selectors. For each new custom class, identify the requirement and why existing layout props/styles do not suffice; remove it if unnecessary. Check lowerCamelCase for new custom tokens except the required `lookup-input` class.
 - Compare actual changes (including staged, unstaged, untracked, deleted and renamed paths) against the baseline and write allowlist. Review diffs for files that were already dirty. Never reset, clean or revert someone else's changes. Report unexpected changes; do not mark a scope violation as passed or widen the list to make a repair pass.
 - Compare visible controls, labels, ordering and actions to the design; check grid layout, component reuse, naming, comments, styles and file boundaries. No unrequested business actions.
 - Check the `search-ui` exception first: `searchForm` for the prop/model/field bindings, `initSearchForm` for defaults and reset, and `:search-form="searchForm"` in the parent. For other components, count forms and tables independently in each `.vue` and check the required `form`/`tableData` or purpose-prefixed bindings, including their state, props, field bindings, resets and API usage. Apply the table naming rule to `search-ui` too. Check parent bindings when a child prop is renamed.
@@ -476,6 +535,8 @@ If method or parameter placement is unknown, omit the unknown fields and leave t
 - Verify that changes do not introduce the prohibited asynchronous safeguards or equivalent mechanisms described in "No excessive defensive code". For an actual asynchronous risk, explain its cause and scenario and obtain explicit user agreement before adding protection; do not silently remove existing safeguards to pass verification.
 - Verify dictionary options use `dynamicFunction.getDictList(...)` directly in `data()`, with each keyword matching the FDS and the helper import matching the target project. Check that API Loading rules have not introduced a dictionary loading wrapper, `async created()` or `getDictListReturnPromise()`.
 - Verify that save/confirm requests run in the component owning the action. Completion events and automatic close must follow successful API completion; rejected requests must not trigger them. Verify that all close-time cleanup is in `watch.visible.handler(value)` under `value === false`, without duplicates in close/cancel/save handlers, dialog events or the parent. Keep the parent's pre-open detail query and search/list responsibilities intact.
+- Check the main `index.vue` Add button for `$t('MES00001F')`. Verify that editable inputs use `clearable` and read-only or disabled inputs use only permitted suffix actions. Test hover, opening and clearing where applicable, and ensure view mode cannot change values.
+- For paginated lists, compare the entire pagination block with the fixed template. Check that changing the page size returns to page one and changing pages preserves filters.
 - Exercise applicable paths: search resets page; view cannot write; copy cannot overwrite the source; cancel sends nothing; save failure preserves input and releases loading; reopen does not retain stale data; scans validate the required inputs; leaving the page stops listeners/polling.
 - Reject an API file with an unapproved import, extra declaration or any function body other than a single direct request return. For each missing endpoint verify its URL/comment and check that no caller invokes it (including lifecycle hooks and watchers). Keep it on the pending list.
 - Use available target-project lint/build/tests and UI checks. Distinguish observed results from static inspection and unavailable tests in delivery.
